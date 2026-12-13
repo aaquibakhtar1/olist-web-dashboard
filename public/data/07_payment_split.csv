@@ -1,0 +1,6 @@
+main_payment_type,orders,avg_installments
+credit_card,74935,3.5554
+boleto,19784,1.0000
+voucher,3191,1.1504
+debit_card,1527,1.0000
+not_defined,3,1.0000
