@@ -3,7 +3,7 @@ export default function KpiCard({
   value,
   subtitle,
   icon: Icon,
-  accent = 'emerald',
+  accent = 'teal',
 }) {
   return (
     <article className={`kpi-card accent-${accent}`}>

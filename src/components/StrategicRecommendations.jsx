@@ -28,14 +28,14 @@ export default function StrategicRecommendations({ data }) {
       title: '3. De-Risk Seller Concentration',
       action:
         'Onboard 5–8 mid-tier footwear sellers and diversify catalog pricing across core Brazilian states to eliminate single-vendor supply shocks.',
-      impact: 'Reduces 79.14% two-seller concentration in fashion_shoes',
-      accent: 'pachino',
+      impact: 'Reduces 79.14% two-seller concentration in Footwear',
+      accent: 'coral',
     },
     {
       priority: 'P4 · Category Growth',
       title: '4. Footwear Growth Playbook',
-      action: `Keep median price competitive (~${formatExact(medianShoePriceBRL)}), surface EMI/installment badges prominently at checkout (61.09% adoption), and focus promos on peak Tue 15:00 & Wed 11:00 windows.`,
-      impact: 'Builds on 4.26/5 review strength while improving 15.75-day transit SLAs',
+      action: `Keep median price competitive (~${formatExact(medianShoePriceBRL)}), highlight EMI/installment options at checkout (61.09% adoption), and test promos around peak Wed 08–12 block & tied hourly peaks (Tue 15:00 & Wed 11:00).`,
+      impact: 'Builds on 4.26/5 rating (n = 230) while improving 15.75-day transit SLAs',
       accent: 'emerald',
     },
   ];

@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Info } from 'lucide-react';
 import AuthorLinks from './components/AuthorLinks';
 import BusinessContextBanner from './components/BusinessContextBanner';
 import Navbar from './components/Navbar';
+import SqlArchitectureModal from './components/SqlArchitectureModal';
 import StrategicRecommendations from './components/StrategicRecommendations';
 import { CurrencyProvider } from './context/CurrencyContext';
 import { useCurrency } from './context/useCurrency';
@@ -11,12 +12,43 @@ import ExecutiveOverview from './pages/ExecutiveOverview';
 import FootwearDeepDive from './pages/FootwearDeepDive';
 import { loadAllDashboardData } from './utils/dataLoader';
 
+const VALID_TABS = new Set(['executive', 'customers', 'footwear']);
+
+function readTabFromUrl() {
+  if (typeof window === 'undefined') return 'executive';
+  const params = new URLSearchParams(window.location.search);
+  const qTab = params.get('tab');
+  if (qTab && VALID_TABS.has(qTab)) return qTab;
+  const hashTab = window.location.hash.replace('#', '');
+  if (hashTab && VALID_TABS.has(hashTab)) return hashTab;
+  return 'executive';
+}
+
 function DashboardShell() {
-  const [activeTab, setActiveTab] = useState('executive');
+  const [activeTab, setActiveTab] = useState(readTabFromUrl);
+  const [sqlModalOpen, setSqlModalOpen] = useState(false);
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const { currency, rate } = useCurrency();
+
+  const handleTabChange = useCallback((nextTab) => {
+    const safeTab = VALID_TABS.has(nextTab) ? nextTab : 'executive';
+    setActiveTab(safeTab);
+    if (typeof window !== 'undefined') {
+      const url = new URL(window.location.href);
+      url.searchParams.set('tab', safeTab);
+      window.history.replaceState(null, '', url.toString());
+    }
+  }, []);
+
+  useEffect(() => {
+    const onPopState = () => {
+      setActiveTab(readTabFromUrl());
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -42,7 +74,11 @@ function DashboardShell() {
 
   return (
     <>
-      <Navbar activeTab={activeTab} onTabChange={setActiveTab} />
+      <Navbar
+        activeTab={activeTab}
+        onTabChange={handleTabChange}
+        onOpenSqlModal={() => setSqlModalOpen(true)}
+      />
 
       <div className="disclosure-bar" role="note" aria-label="Currency methodology disclosure">
         <div className="disclosure-inner">
@@ -70,12 +106,12 @@ function DashboardShell() {
               Loading Olist aggregated datasets…
             </p>
             <p style={{ margin: 0, fontSize: '0.82rem', color: 'var(--text-muted)' }}>
-              Parsing 21 SQL &amp; Power BI export CSVs from /data/
+              Parsing 23 pre-aggregated SQL &amp; Power BI exports
             </p>
           </div>
         ) : error ? (
           <div className="state-screen" role="alert">
-            <p style={{ margin: 0, color: '#ff8e7d', fontWeight: 600 }}>
+            <p style={{ margin: 0, color: '#fdba74', fontWeight: 600 }}>
               Failed to load dashboard data
             </p>
             <p style={{ margin: 0, fontSize: '0.85rem', color: 'var(--text-secondary)' }}>
@@ -99,13 +135,15 @@ function DashboardShell() {
               Converted at 1 R$ = ₹{rate} (as of Dec 2026). Original dataset values are in BRL.
             </div>
             <div style={{ marginTop: '0.2rem' }}>
-              Olist Brazilian E-Commerce Analytics Portfolio · Powered by aggregated SQL exports &amp;
-              Power BI star schema
+              Olist Marketplace Analytics · Powered by aggregated SQL exports &amp; Power BI star
+              schema
             </div>
           </div>
           <AuthorLinks />
         </div>
       </footer>
+
+      <SqlArchitectureModal open={sqlModalOpen} onClose={() => setSqlModalOpen(false)} />
     </>
   );
 }

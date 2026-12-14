@@ -7,6 +7,8 @@ import {
   CartesianGrid,
   Cell,
   ComposedChart,
+  LabelList,
+  Legend,
   Line,
   ResponsiveContainer,
   Tooltip,
@@ -14,6 +16,8 @@ import {
   YAxis,
 } from 'recharts';
 import {
+  AlertCircle,
+  ArrowUpDown,
   DollarSign,
   Footprints,
   Percent,
@@ -21,6 +25,7 @@ import {
   Tag,
 } from 'lucide-react';
 import ChartCard from '../components/ChartCard';
+import CopyableId from '../components/CopyableId';
 import CustomTooltip from '../components/CustomTooltip';
 import KeyInsightsStrip from '../components/KeyInsightsStrip';
 import KpiCard from '../components/KpiCard';
@@ -29,16 +34,25 @@ import {
   formatCount,
   formatMonthLabel,
   formatPct,
-  shortId,
+  formatStateName,
+  shortMiddleId,
   toNum,
   WEEKDAY_ORDER,
 } from '../utils/dataLoader';
 
-const HOURS = Array.from({ length: 24 }, (_, i) => i);
+const TIME_BLOCKS = [
+  { key: '00–04', label: '00:00–03:59', start: 0, end: 3 },
+  { key: '04–08', label: '04:00–07:59', start: 4, end: 7 },
+  { key: '08–12', label: '08:00–11:59', start: 8, end: 11 },
+  { key: '12–16', label: '12:00–15:59', start: 12, end: 15 },
+  { key: '16–20', label: '16:00–19:59', start: 16, end: 19 },
+  { key: '20–24', label: '20:00–23:59', start: 20, end: 23 },
+];
 
 export default function FootwearDeepDive({ data }) {
-  const { formatCompact, formatExact, formatAxis } = useCurrency();
+  const { currency, currencyMeta, formatCompact, formatExact, formatAxis } = useCurrency();
   const [stateMetric, setStateMetric] = useState('shoeOrders'); // 'shoeOrders' | 'penetrationPct'
+  const [sellerSort, setSellerSort] = useState({ key: 'rank', dir: 'asc' });
   const [hoveredHeatCell, setHoveredHeatCell] = useState(null);
 
   const {
@@ -48,15 +62,19 @@ export default function FootwearDeepDive({ data }) {
     priceFreight,
     benchmarkRows,
     statesData,
-    heatMapGrid,
-    maxHeatOrders,
-    peakHeatSlot,
+    blockHeatGrid,
+    maxBlockOrders,
+    peakBlockSummary,
+    tiedHourlySummary,
     sellerData,
     top2SellerSharePct,
     shoeInstPct,
     shoePaidOrders,
     shoeInstOrders,
     mktTop20SellerPct,
+    shoeReviewsCount,
+    shoeAvgScore,
+    allAvgScore,
   } = useMemo(() => {
     const mRaw = data.shoesMonthly || [];
     let revSum = 0;
@@ -77,13 +95,11 @@ export default function FootwearDeepDive({ data }) {
 
     const pf = (data.shoesPriceFreight && data.shoesPriceFreight[0]) || {};
 
-    // Marketplace freight % from 17_freight_share_category.csv
     const freightAll = data.freightShareCategory || [];
     const mktFreight = freightAll.reduce((acc, r) => acc + toNum(r.freight), 0);
     const mktItemPrice = freightAll.reduce((acc, r) => acc + toNum(r.item_price), 0);
     const mktFreightPct = mktItemPrice > 0 ? (mktFreight / mktItemPrice) * 100 : 0;
 
-    // Benchmark comparisons
     const revRows = data.shoesReviews || [];
     const shoeRevRow = revRows.find((r) => String(r.group_name).toLowerCase().includes('shoe'));
     const allRevRow = revRows.find((r) => String(r.group_name).toLowerCase().includes('all'));
@@ -98,14 +114,15 @@ export default function FootwearDeepDive({ data }) {
 
     const shoeScore = toNum(shoeRevRow?.avg_review_score);
     const allScore = toNum(allRevRow?.avg_review_score);
+    const shoeRevCount = toNum(shoeRevRow?.reviews, 230);
     const shoeDays = toNum(shoeDelRow?.avg_delivery_days);
     const allDays = toNum(allDelRow?.avg_delivery_days);
-    const shoeLatePct = toNum(shoeDelRow?.late_share) * 100; // 0..1 decimal
+    const shoeLatePct = toNum(shoeDelRow?.late_share) * 100;
     const allLatePct = toNum(allDelRow?.late_share) * 100;
-    const shoeInstPct = toNum(shoeInstRow?.installment_share) * 100; // 0..1 decimal
-    const allInstPct = toNum(allInstRow?.installment_share) * 100;
-    const shoeFreightPct = toNum(pf.freight_pct); // already 0..100
-    const mktTop20SellerPct = toNum(
+    const shoeInst = toNum(shoeInstRow?.installment_share) * 100;
+    const allInst = toNum(allInstRow?.installment_share) * 100;
+    const shoeFreightPct = toNum(pf.freight_pct);
+    const mktTop20Pct = toNum(
       data.topSellersConcentration?.[data.topSellersConcentration.length - 1]
         ?.cumulative_share_pct,
       21.28
@@ -118,7 +135,7 @@ export default function FootwearDeepDive({ data }) {
         marketplace: `${allScore.toFixed(2)} / 5`,
         delta: `${shoeScore - allScore >= 0 ? '+' : ''}${(shoeScore - allScore).toFixed(2)}`,
         favorable: shoeScore >= allScore,
-        sample: `${formatCount(shoeRevRow?.reviews)} vs ${formatCount(allRevRow?.reviews)} reviews`,
+        sample: `n = ${formatCount(shoeRevCount)} vs ${formatCount(allRevRow?.reviews)} reviews (modest small-sample diff)`,
       },
       {
         metric: 'Avg Delivery Days',
@@ -126,7 +143,7 @@ export default function FootwearDeepDive({ data }) {
         marketplace: `${allDays.toFixed(2)} days`,
         delta: `+${(shoeDays - allDays).toFixed(2)} d`,
         favorable: shoeDays <= allDays,
-        sample: `${formatCount(shoeDelRow?.orders)} vs ${formatCount(allDelRow?.orders)} orders`,
+        sample: `${formatCount(shoeDelRow?.orders)} vs ${formatCount(allDelRow?.orders)} delivered orders`,
       },
       {
         metric: 'Late Delivery %',
@@ -138,11 +155,11 @@ export default function FootwearDeepDive({ data }) {
       },
       {
         metric: 'Installment Share %',
-        footwear: `${shoeInstPct.toFixed(2)}%`,
-        marketplace: `${allInstPct.toFixed(2)}%`,
-        delta: `+${(shoeInstPct - allInstPct).toFixed(2)} pp`,
+        footwear: `${shoeInst.toFixed(2)}%`,
+        marketplace: `${allInst.toFixed(2)}%`,
+        delta: `+${(shoeInst - allInst).toFixed(2)} pp`,
         favorable: null,
-        sample: `${formatCount(shoeInstRow?.installment_orders)}/${formatCount(shoeInstRow?.paid_orders)} vs ${formatCount(allInstRow?.installment_orders)}/${formatCount(allInstRow?.paid_orders)}`,
+        sample: `${formatCount(shoeInstRow?.installment_orders)}/${formatCount(shoeInstRow?.paid_orders)} payment records across 234 orders`,
       },
       {
         metric: 'Freight % of Price',
@@ -150,38 +167,80 @@ export default function FootwearDeepDive({ data }) {
         marketplace: `${mktFreightPct.toFixed(2)}%`,
         delta: `+${(shoeFreightPct - mktFreightPct).toFixed(2)} pp`,
         favorable: shoeFreightPct <= mktFreightPct,
-        sample: 'f02_shoes_price_freight vs 17_freight_share',
+        sample: 'Jan 2017–Aug 2018 footwear vs all-history marketplace',
       },
     ];
 
-    const statesFormatted = (data.shoesStates || []).map((r) => ({
-      state: r.customer_state,
-      shoeOrders: toNum(r.shoe_orders),
-      shoeSharePct: toNum(r.shoe_order_share_pct),
-      allOrders: toNum(r.all_orders),
-      penetrationPct: toNum(r.shoe_share_of_state_orders_pct),
-    }));
+    const statesFormatted = (data.shoesStates || []).map((r) => {
+      const orders = toNum(r.shoe_orders);
+      const penetration = toNum(r.shoe_share_of_state_orders_pct);
+      return {
+        state: r.customer_state,
+        stateLabel: formatStateName(r.customer_state),
+        shoeOrders: orders,
+        ordersLabel: formatCount(orders),
+        shoeSharePct: toNum(r.shoe_order_share_pct),
+        allOrders: toNum(r.all_orders),
+        penetrationPct: penetration,
+        penetrationLabel: `${penetration.toFixed(2)}%`,
+      };
+    });
 
-    // Weekday x Hour heatmap
     const whRaw = data.shoesWeekdayHour || [];
-    const grid = new Map();
-    let maxOrd = 0;
-    let peakSlot = null;
+    const blockGrid = new Map();
+    let maxHourlyOrd = 0;
     whRaw.forEach((r) => {
       const wd = r.purchase_weekday;
       const hr = toNum(r.purchase_hour);
       const ord = toNum(r.orders);
-      grid.set(`${wd}|${hr}`, ord);
-      if (ord > maxOrd) {
-        maxOrd = ord;
-        peakSlot = { weekday: wd, hour: hr, orders: ord };
-      }
+      if (ord > maxHourlyOrd) maxHourlyOrd = ord;
+      const bIdx = Math.min(5, Math.max(0, Math.floor(hr / 4)));
+      const block = TIME_BLOCKS[bIdx];
+      const key = `${wd}|${block.key}`;
+      blockGrid.set(key, (blockGrid.get(key) || 0) + ord);
     });
+
+    const hourlyTies = whRaw
+      .filter((r) => toNum(r.orders) === maxHourlyOrd && maxHourlyOrd > 0)
+      .sort(
+        (a, b) =>
+          WEEKDAY_ORDER.indexOf(a.purchase_weekday) - WEEKDAY_ORDER.indexOf(b.purchase_weekday) ||
+          toNum(a.purchase_hour) - toNum(b.purchase_hour)
+      );
+
+    const tiedHourlyLabel =
+      hourlyTies.length > 1
+        ? `Tied Hourly Peak: ${hourlyTies
+            .map((t) => `${t.purchase_weekday} ${String(t.purchase_hour).padStart(2, '0')}:00`)
+            .join(' & ')} (${maxHourlyOrd} orders each)`
+        : hourlyTies.length === 1
+          ? `Hourly Peak: ${hourlyTies[0].purchase_weekday} ${String(hourlyTies[0].purchase_hour).padStart(2, '0')}:00 (${maxHourlyOrd} orders)`
+          : 'No hourly peak';
+
+    let maxBlkOrd = 0;
+    blockGrid.forEach((val) => {
+      if (val > maxBlkOrd) maxBlkOrd = val;
+    });
+    const blockTies = [];
+    WEEKDAY_ORDER.forEach((wd) => {
+      TIME_BLOCKS.forEach((blk) => {
+        const val = blockGrid.get(`${wd}|${blk.key}`) || 0;
+        if (val === maxBlkOrd && maxBlkOrd > 0) {
+          blockTies.push(`${wd} ${blk.key}`);
+        }
+      });
+    });
+    const peakBlockLabel =
+      blockTies.length > 1
+        ? `Tied Peak Block: ${blockTies.join(' & ')} (${maxBlkOrd} orders each)`
+        : blockTies.length === 1
+          ? `Peak 4h Block: ${blockTies[0]} (${maxBlkOrd} orders)`
+          : 'No block peak';
 
     const sellers = (data.shoesSellerConcentration || []).map((r, idx) => ({
       rank: idx + 1,
       sellerId: r.seller_id,
-      shortSeller: shortId(r.seller_id, 7),
+      shortSeller: shortMiddleId(r.seller_id, 6, 4),
       revenue: toNum(r.revenue),
       cumulativeSharePct: toNum(r.cumulative_share_pct),
     }));
@@ -193,15 +252,19 @@ export default function FootwearDeepDive({ data }) {
       priceFreight: pf,
       benchmarkRows: benchmarks,
       statesData: statesFormatted,
-      heatMapGrid: grid,
-      maxHeatOrders: maxOrd || 1,
-      peakHeatSlot: peakSlot,
+      blockHeatGrid: blockGrid,
+      maxBlockOrders: maxBlkOrd || 1,
+      peakBlockSummary: peakBlockLabel,
+      tiedHourlySummary: tiedHourlyLabel,
       sellerData: sellers,
       top2SellerSharePct: sellers[1]?.cumulativeSharePct ?? 79.14,
-      shoeInstPct,
+      shoeInstPct: shoeInst,
       shoePaidOrders: toNum(shoeInstRow?.paid_orders, 239),
       shoeInstOrders: toNum(shoeInstRow?.installment_orders, 146),
-      mktTop20SellerPct,
+      mktTop20SellerPct: mktTop20Pct,
+      shoeReviewsCount: shoeRevCount,
+      shoeAvgScore: shoeScore,
+      allAvgScore: allScore,
     };
   }, [data]);
 
@@ -215,19 +278,35 @@ export default function FootwearDeepDive({ data }) {
     return copy;
   }, [statesData, stateMetric]);
 
-  function getHeatStyle(orders) {
+  const sortedSellers = useMemo(() => {
+    const copy = [...sellerData];
+    copy.sort((a, b) => {
+      const valA = a[sellerSort.key];
+      const valB = b[sellerSort.key];
+      return sellerSort.dir === 'asc' ? valA - valB : valB - valA;
+    });
+    return copy;
+  }, [sellerData, sellerSort]);
+
+  function toggleSellerSort(key) {
+    setSellerSort((prev) =>
+      prev.key === key ? { key, dir: prev.dir === 'asc' ? 'desc' : 'asc' } : { key, dir: 'asc' }
+    );
+  }
+
+  function getBlockHeatStyle(orders) {
     if (!orders) {
       return {
         backgroundColor: 'rgba(235, 229, 218, 0.04)',
-        color: 'transparent',
+        color: '#6d7b73',
       };
     }
-    const ratio = Math.min(1, Math.max(0.15, orders / maxHeatOrders));
-    const alpha = (0.2 + ratio * 0.78).toFixed(2);
+    const ratio = Math.min(1, Math.max(0.18, orders / maxBlockOrders));
+    const alpha = (0.22 + ratio * 0.75).toFixed(2);
     return {
-      backgroundColor: `rgba(240, 66, 42, ${alpha})`,
-      color: ratio > 0.5 ? '#ffffff' : '#ffd9d3',
-      fontWeight: ratio > 0.5 ? 600 : 400,
+      backgroundColor: `rgba(249, 115, 22, ${alpha})`,
+      color: ratio > 0.5 ? '#07120e' : '#ffedd5',
+      fontWeight: ratio > 0.5 ? 700 : 500,
     };
   }
 
@@ -235,15 +314,50 @@ export default function FootwearDeepDive({ data }) {
     <div>
       <div className="page-header">
         <div>
-          <h2 className="page-title" style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
-            <Footprints size={24} color="#f0422a" />
-            <span>Footwear Deep Dive (fashion_shoes)</span>
-          </h2>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap', marginBottom: '0.35rem' }}>
+            <h2 className="page-title" style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', margin: 0 }}>
+              <Footprints size={24} color="#f97316" />
+              <span>Footwear Deep Dive</span>
+            </h2>
+            <span className="badge badge-amber">
+              <AlertCircle size={13} />
+              Small Sample ({formatCount(totalOrders)} orders, {formatCount(sellerData.length)} sellers) — Directional Insights Only
+            </span>
+          </div>
           <p className="page-subtitle">
-            Dedicated vertical analysis of the <code>fashion_shoes</code> category across monthly
-            demand, marketplace benchmarks, regional adoption, purchase timing, and seller
-            concentration.
+            Dedicated vertical benchmark for the Footwear category across the{' '}
+            <strong>Jan 2017 – Aug 2018</strong> window (pre-aggregated; independent of Executive
+            Overview year filter).
           </p>
+        </div>
+        <span className="badge badge-slate">Scope: Jan 2017 – Aug 2018 (All-Time Pre-Aggregated)</span>
+      </div>
+
+      {/* Z.N Footwear Context Banner */}
+      <div className="zn-story-card">
+        <div className="story-eyebrow" style={{ color: '#fdba74', marginBottom: 0 }}>
+          <Footprints size={14} />
+          <span>Real-World Business Context · Z.N Footwear</span>
+        </div>
+        <p>
+          <strong>Why Footwear?</strong> I operate <strong>Z.N Footwear</strong> (a retail footwear
+          store expanding online) and built this deep dive to benchmark real marketplace footwear
+          unit economics—ticket size, installment adoption, freight drag, and seller
+          concentration—before scaling our own e-commerce catalog.
+        </p>
+      </div>
+
+      {/* Prominent Headline Metric Callout */}
+      <div className="callout-box callout-pachino">
+        <AlertCircle size={17} style={{ flexShrink: 0, marginTop: 2 }} />
+        <div>
+          <strong>Headline Supplier Risk:</strong>{' '}
+          <span style={{ color: '#ffffff', fontWeight: 700 }}>
+            Top 2 Sellers = {formatPct(top2SellerSharePct, { isDecimal: false, decimals: 2 })} of
+            Footwear Revenue
+          </span>{' '}
+          (vs. {formatPct(mktTop20SellerPct, { isDecimal: false, decimals: 2 })} for Top 20
+          Marketplace Sellers). Category performance is heavily exposed to just two vendors.
         </div>
       </div>
 
@@ -254,15 +368,15 @@ export default function FootwearDeepDive({ data }) {
         insights={[
           {
             title: 'Severe Two-Seller Dependency',
-            description: `Top 2 sellers control ${formatPct(top2SellerSharePct, { isDecimal: false, decimals: 2 })} of footwear revenue (${formatExact(totalRevenue)} total), compared to ${formatPct(mktTop20SellerPct, { isDecimal: false, decimals: 1 })} for the top 20 sellers marketplace-wide.`,
+            description: `Top 2 sellers = ${formatPct(top2SellerSharePct, { isDecimal: false, decimals: 2 })} of footwear revenue (${formatExact(totalRevenue)} total) vs ${formatPct(mktTop20SellerPct, { isDecimal: false, decimals: 2 })} for the top 20 sellers marketplace-wide.`,
           },
           {
             title: 'Installments Power Checkout',
-            description: `Credit-card installments drive conversion (${formatPct(shoeInstPct, { isDecimal: false, decimals: 2 })} across ${formatCount(shoeInstOrders)}/${formatCount(shoePaidOrders)} payment records) at a median shoe price of ${formatExact(priceFreight.median_price)}.`,
+            description: `Credit-card installments drive conversion (${formatPct(shoeInstPct, { isDecimal: false, decimals: 2 })} across ${formatCount(shoeInstOrders)}/${formatCount(shoePaidOrders)} payment records covering 234 orders) at a median price of ${formatExact(priceFreight.median_price)}.`,
           },
           {
-            title: 'Small-Sample Benchmark Caveat',
-            description: `With ${formatCount(totalOrders)} delivered orders across ${formatCount(sellerData.length)} sellers (${formatCompact(totalRevenue)} total), findings act as directional category-entry benchmarks rather than mass-market guarantees.`,
+            title: 'Modest Rating Edge on Small Sample',
+            description: `Slightly higher avg rating (${shoeAvgScore.toFixed(2)} vs ${allAvgScore.toFixed(2)} across n = ${formatCount(shoeReviewsCount)} reviews; +${(shoeAvgScore - allAvgScore).toFixed(2)} difference is modest given small sample size).`,
           },
         ]}
       />
@@ -272,16 +386,16 @@ export default function FootwearDeepDive({ data }) {
         <KpiCard
           label="Total Footwear Revenue"
           value={formatCompact(totalRevenue)}
-          subtitle={`Exact ${formatExact(totalRevenue)} across 20 months`}
+          subtitle={`Exact ${formatExact(totalRevenue)} · Jan '17–Aug '18`}
           icon={DollarSign}
-          accent="pachino"
+          accent="coral"
         />
         <KpiCard
           label="Shoe Orders"
           value={formatCount(totalOrders)}
-          subtitle={`Avg ${formatExact(totalOrders > 0 ? totalRevenue / totalOrders : 0)} per order`}
+          subtitle={`Avg ${formatExact(totalOrders > 0 ? totalRevenue / totalOrders : 0)}/order · Jan '17–Aug '18`}
           icon={ShoppingBag}
-          accent="pachino"
+          accent="coral"
         />
         <KpiCard
           label="Median Shoe Price"
@@ -293,21 +407,22 @@ export default function FootwearDeepDive({ data }) {
         <KpiCard
           label="Footwear Freight %"
           value={formatPct(priceFreight.freight_pct, { isDecimal: false, decimals: 2 })}
-          subtitle="vs 16.63% overall marketplace freight"
+          subtitle="vs 16.63% all-history marketplace"
           icon={Percent}
-          accent="pachino"
+          accent="coral"
         />
       </div>
 
-      {/* Monthly Footwear Revenue & Orders */}
+      {/* Monthly Footwear Revenue & Orders (Linear segments for discrete counts + Axis titles + Legend) */}
       <ChartCard
         className="chart-card-full"
         title="Monthly Footwear Revenue & Order Volume"
-        subtitle="Jan 2017 – Aug 2018 delivered fashion_shoes performance (f01_monthly_shoes.csv)"
+        subtitle="Jan 2017 – Aug 2018 delivered footwear sales and discrete monthly order counts"
+        sourceFile="f01_monthly_shoes.csv"
       >
-        <div style={{ width: '100%', height: 320 }}>
+        <div style={{ width: '100%', height: 345 }}>
           <ResponsiveContainer width="100%" height="100%">
-            <ComposedChart data={monthlySeries} margin={{ top: 10, right: 18, left: 6, bottom: 8 }}>
+            <ComposedChart data={monthlySeries} margin={{ top: 18, right: 24, left: 10, bottom: 10 }}>
               <CartesianGrid stroke="rgba(235, 229, 218, 0.08)" strokeDasharray="3 3" />
               <XAxis
                 dataKey="label"
@@ -317,17 +432,33 @@ export default function FootwearDeepDive({ data }) {
               />
               <YAxis
                 yAxisId="left"
-                stroke="#f0422a"
+                stroke="#f97316"
                 tick={{ fill: '#c9c1b2', fontSize: 11 }}
                 tickFormatter={(v) => formatAxis(v)}
-                width={68}
+                width={76}
+                label={{
+                  value: `Revenue (${currencyMeta.symbol})`,
+                  angle: -90,
+                  position: 'insideLeft',
+                  fill: '#fdba74',
+                  fontSize: 11,
+                  dx: -4,
+                }}
               />
               <YAxis
                 yAxisId="right"
                 orientation="right"
-                stroke="#ebe5da"
+                stroke="#38bdf8"
                 tick={{ fill: '#c9c1b2', fontSize: 11 }}
-                width={42}
+                width={58}
+                label={{
+                  value: 'Order Count',
+                  angle: 90,
+                  position: 'insideRight',
+                  fill: '#7dd3fc',
+                  fontSize: 11,
+                  dx: 6,
+                }}
               />
               <Tooltip
                 content={
@@ -340,35 +471,40 @@ export default function FootwearDeepDive({ data }) {
                         {
                           name: 'Footwear Revenue',
                           value: formatExact(row.revenue),
-                          color: '#f0422a',
+                          color: '#f97316',
                         },
                         {
-                          name: 'Shoe Orders',
+                          name: 'Order Count',
                           value: formatCount(row.orders),
-                          color: '#f5f1e8',
+                          color: '#38bdf8',
                         },
                       ];
                     }}
                   />
                 }
               />
+              <Legend
+                verticalAlign="top"
+                height={32}
+                wrapperStyle={{ fontSize: '12px', color: '#c9c1b2' }}
+              />
               <Bar
                 yAxisId="left"
                 dataKey="revenue"
-                name="Footwear Revenue"
-                fill="#f0422a"
+                name={`Footwear Revenue (${currency})`}
+                fill="#f97316"
                 radius={[6, 6, 0, 0]}
-                maxBarSize={34}
+                maxBarSize={32}
               />
               <Line
                 yAxisId="right"
-                type="monotone"
+                type="linear"
                 dataKey="orders"
-                name="Shoe Orders"
-                stroke="#f5f1e8"
-                strokeWidth={2.3}
-                dot={{ r: 3.5, fill: '#f5f1e8', strokeWidth: 0 }}
-                activeDot={{ r: 6, fill: '#f0422a', stroke: '#f5f1e8', strokeWidth: 2 }}
+                name="Order Count"
+                stroke="#38bdf8"
+                strokeWidth={2.4}
+                dot={{ r: 3.5, fill: '#38bdf8', strokeWidth: 0 }}
+                activeDot={{ r: 6, fill: '#f5f1e8', stroke: '#38bdf8', strokeWidth: 2 }}
               />
             </ComposedChart>
           </ResponsiveContainer>
@@ -379,14 +515,15 @@ export default function FootwearDeepDive({ data }) {
       <div className="charts-grid-2">
         <ChartCard
           title="Footwear vs Marketplace Benchmark"
-          subtitle="Service quality, logistics, payment installments, and freight comparison (f02, f04, f05, f07)"
+          subtitle="Service quality, logistics, payment installments, and freight comparison"
+          sourceFile="f02_shoes_price_freight.csv + f04 + f05 + f07"
         >
           <div className="table-wrap">
             <table className="data-table">
               <thead>
                 <tr>
                   <th>Metric</th>
-                  <th className="num">Fashion Shoes</th>
+                  <th className="num">Footwear</th>
                   <th className="num">All Marketplace</th>
                   <th className="num">Delta</th>
                 </tr>
@@ -398,7 +535,7 @@ export default function FootwearDeepDive({ data }) {
                       <div style={{ fontWeight: 600, color: 'var(--cream-bright)' }}>{row.metric}</div>
                       <div style={{ fontSize: '0.73rem', color: 'var(--text-muted)' }}>{row.sample}</div>
                     </td>
-                    <td className="num" style={{ color: '#ff9c8e', fontWeight: 600 }}>
+                    <td className="num" style={{ color: '#fdba74', fontWeight: 600 }}>
                       {row.footwear}
                     </td>
                     <td className="num" style={{ color: 'var(--text-secondary)' }}>
@@ -408,9 +545,9 @@ export default function FootwearDeepDive({ data }) {
                       <span
                         className={`badge ${
                           row.favorable === true
-                            ? 'badge-emerald'
+                            ? 'badge-teal'
                             : row.favorable === false
-                              ? 'badge-pachino'
+                              ? 'badge-coral'
                               : 'badge-amber'
                         }`}
                       >
@@ -423,14 +560,21 @@ export default function FootwearDeepDive({ data }) {
             </table>
           </div>
           <p style={{ margin: '0.85rem 0 0', fontSize: '0.79rem', color: 'var(--text-muted)' }}>
-            Footwear buyers pay via installments more frequently (61.09% vs 51.41%) and leave
-            higher ratings (4.26 vs 4.16) despite longer average transit times (+3.22 days).
+            Slightly higher avg rating ({shoeAvgScore.toFixed(2)} vs {allAvgScore.toFixed(2)} across
+            n = {formatCount(shoeReviewsCount)} reviews; +{(shoeAvgScore - allAvgScore).toFixed(2)}{' '}
+            difference is modest given small sample size), paired with heavier installment usage (
+            {formatPct(shoeInstPct, { isDecimal: false, decimals: 2 })}) and longer transit times.
           </p>
         </ChartCard>
 
         <ChartCard
           title="Top Footwear States"
-          subtitle="Top 10 states by shoe order volume or local order penetration (f03_shoes_states.csv)"
+          subtitle={
+            stateMetric === 'shoeOrders'
+              ? 'Top 10 Brazilian states ranked by absolute footwear order volume'
+              : "Top 10 states ranked by footwear's % share of each state's total orders"
+          }
+          sourceFile="f03_shoes_states.csv"
           action={
             <div className="segmented-control" role="group" aria-label="State metric toggle">
               <button
@@ -438,24 +582,24 @@ export default function FootwearDeepDive({ data }) {
                 className={`segmented-btn ${stateMetric === 'shoeOrders' ? 'active pachino' : ''}`}
                 onClick={() => setStateMetric('shoeOrders')}
               >
-                Shoe Orders
+                Absolute Shoe Orders
               </button>
               <button
                 type="button"
                 className={`segmented-btn ${stateMetric === 'penetrationPct' ? 'active pachino' : ''}`}
                 onClick={() => setStateMetric('penetrationPct')}
               >
-                State Share %
+                % of State&apos;s Total Orders
               </button>
             </div>
           }
         >
-          <div style={{ width: '100%', height: 320 }}>
+          <div style={{ width: '100%', height: 340 }}>
             <ResponsiveContainer width="100%" height="100%">
               <BarChart
                 data={sortedStates}
                 layout="vertical"
-                margin={{ top: 4, right: 24, left: 4, bottom: 4 }}
+                margin={{ top: 4, right: 56, left: 4, bottom: 4 }}
               >
                 <CartesianGrid stroke="rgba(235, 229, 218, 0.07)" horizontal={false} />
                 <XAxis
@@ -466,29 +610,29 @@ export default function FootwearDeepDive({ data }) {
                 />
                 <YAxis
                   type="category"
-                  dataKey="state"
-                  width={42}
+                  dataKey="stateLabel"
+                  width={142}
                   stroke="#8f9e95"
-                  tick={{ fill: '#f5f1e8', fontSize: 12, fontWeight: 600 }}
+                  tick={{ fill: '#f5f1e8', fontSize: 11.5 }}
                   tickLine={false}
                 />
                 <Tooltip
                   content={
                     <CustomTooltip
-                      labelFormatter={(lbl) => `State: ${lbl}`}
+                      labelFormatter={(lbl) => lbl}
                       rowsBuilder={(payload) => {
                         const row = payload?.[0]?.payload;
                         if (!row) return [];
                         return [
                           {
-                            name: 'Shoe Orders',
-                            value: `${formatCount(row.shoeOrders)} (${formatPct(row.shoeSharePct, { isDecimal: false, decimals: 2 })} of shoes)`,
-                            color: '#f0422a',
+                            name: 'Absolute Shoe Orders',
+                            value: `${formatCount(row.shoeOrders)} (${formatPct(row.shoeSharePct, { isDecimal: false, decimals: 2 })} of national footwear)`,
+                            color: '#f97316',
                           },
                           {
-                            name: 'State Footwear Share',
+                            name: "% of State's Total Orders",
                             value: formatPct(row.penetrationPct, { isDecimal: false, decimals: 2 }),
-                            color: '#e0a458',
+                            color: '#f59e0b',
                           },
                           {
                             name: 'All State Orders',
@@ -504,9 +648,15 @@ export default function FootwearDeepDive({ data }) {
                   {sortedStates.map((entry, idx) => (
                     <Cell
                       key={entry.state}
-                      fill={idx < 3 ? '#f0422a' : '#c8644c'}
+                      fill={idx < 3 ? '#f97316' : '#38bdf8'}
                     />
                   ))}
+                  <LabelList
+                    dataKey={stateMetric === 'shoeOrders' ? 'ordersLabel' : 'penetrationLabel'}
+                    position="right"
+                    fill="#f5f1e8"
+                    fontSize={11}
+                  />
                 </Bar>
               </BarChart>
             </ResponsiveContainer>
@@ -514,26 +664,26 @@ export default function FootwearDeepDive({ data }) {
         </ChartCard>
       </div>
 
-      {/* Weekday x Hour Heatmap */}
+      {/* Aggregated 4-Hour Time Block Heatmap */}
       <ChartCard
         className="chart-card-full"
-        title="Footwear Purchase Timing: Weekday × Hour Heatmap"
-        subtitle="Order density across 7 weekdays and 24 hours (f06_shoes_weekday_hour.csv)"
+        title="Footwear Purchase Timing: Weekday × 4-Hour Time Blocks"
+        subtitle="234 orders grouped into 4-hour blocks (7 × 6 = 42 cells) to avoid over-interpreting sparse hourly noise"
+        sourceFile="f06_shoes_weekday_hour.csv"
         action={
-          peakHeatSlot ? (
-            <span className="badge badge-pachino">
-              Peak: {peakHeatSlot.weekday} {String(peakHeatSlot.hour).padStart(2, '0')}:00 ({peakHeatSlot.orders} orders)
-            </span>
-          ) : null
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
+            <span className="badge badge-coral">{peakBlockSummary}</span>
+            <span className="badge badge-amber">{tiedHourlySummary}</span>
+          </div>
         }
       >
         <div className="heatmap-scroll">
-          <table className="heatmap-table" aria-label="Weekday by hour footwear order heatmap">
+          <table className="heatmap-table" aria-label="Weekday by 4-hour block footwear order heatmap">
             <thead>
               <tr>
                 <th className="row-label">Weekday</th>
-                {HOURS.map((hr) => (
-                  <th key={hr}>{String(hr).padStart(2, '0')}</th>
+                {TIME_BLOCKS.map((blk) => (
+                  <th key={blk.key}>{blk.key}</th>
                 ))}
               </tr>
             </thead>
@@ -541,18 +691,22 @@ export default function FootwearDeepDive({ data }) {
               {WEEKDAY_ORDER.map((wd) => (
                 <tr key={wd}>
                   <th className="row-label">{wd}</th>
-                  {HOURS.map((hr) => {
-                    const orders = heatMapGrid.get(`${wd}|${hr}`) || 0;
+                  {TIME_BLOCKS.map((blk) => {
+                    const orders = blockHeatGrid.get(`${wd}|${blk.key}`) || 0;
                     return (
                       <td
-                        key={`${wd}-${hr}`}
-                        className="heatmap-cell-sm"
-                        style={getHeatStyle(orders)}
-                        onMouseEnter={() => setHoveredHeatCell({ weekday: wd, hour: hr, orders })}
-                        onClick={() => setHoveredHeatCell({ weekday: wd, hour: hr, orders })}
-                        title={`${wd} ${String(hr).padStart(2, '0')}:00 — ${orders} shoe orders`}
+                        key={`${wd}-${blk.key}`}
+                        className="heatmap-cell"
+                        style={getBlockHeatStyle(orders)}
+                        onMouseEnter={() =>
+                          setHoveredHeatCell({ weekday: wd, block: blk, orders })
+                        }
+                        onClick={() =>
+                          setHoveredHeatCell({ weekday: wd, block: blk, orders })
+                        }
+                        title={`${wd} ${blk.label} — ${orders} shoe orders`}
                       >
-                        {orders > 0 ? orders : ''}
+                        {orders}
                       </td>
                     );
                   })}
@@ -569,41 +723,38 @@ export default function FootwearDeepDive({ data }) {
                 <strong style={{ color: 'var(--cream-bright)' }}>
                   {hoveredHeatCell.weekday}
                 </strong>{' '}
-                ·{' '}
-                <code>
-                  {String(hoveredHeatCell.hour).padStart(2, '0')}:00 –{' '}
-                  {String(hoveredHeatCell.hour).padStart(2, '0')}:59
-                </code>
+                · <code>{hoveredHeatCell.block.label}</code>
               </div>
               <div>
                 Footwear Orders:{' '}
-                <strong style={{ color: '#ff8e7d', fontFamily: 'var(--font-mono)' }}>
+                <strong style={{ color: '#fdba74', fontFamily: 'var(--font-mono)' }}>
                   {formatCount(hoveredHeatCell.orders)}
                 </strong>
               </div>
             </>
           ) : (
             <span>
-              Hover or tap any hour slot above to inspect weekday purchase activity for footwear.
+              Hover or tap any 4-hour block above to inspect weekday purchase volume. {tiedHourlySummary}.
             </span>
           )}
         </div>
       </ChartCard>
 
-      {/* Footwear Seller Concentration (f08) */}
+      {/* Footwear Seller Concentration */}
       <ChartCard
         className="chart-card-full"
         title="Footwear Seller Concentration (All 12 Shoe Sellers)"
-        subtitle="Top 2 sellers capture 79.14% of all fashion_shoes revenue (f08_shoes_seller_concentration.csv)"
+        subtitle={`Top 2 sellers capture ${formatPct(top2SellerSharePct, { isDecimal: false, decimals: 2 })} of footwear revenue vs ${formatPct(mktTop20SellerPct, { isDecimal: false, decimals: 2 })} for top 20 marketplace sellers`}
+        sourceFile="f08_shoes_seller_concentration.csv"
       >
         <div className="charts-grid-2" style={{ marginBottom: 0 }}>
-          <div style={{ width: '100%', height: 260 }}>
+          <div style={{ width: '100%', height: 270 }}>
             <ResponsiveContainer width="100%" height="100%">
               <AreaChart data={sellerData} margin={{ top: 10, right: 16, left: 4, bottom: 8 }}>
                 <defs>
                   <linearGradient id="shoeSellerGrad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#f0422a" stopOpacity={0.5} />
-                    <stop offset="95%" stopColor="#f0422a" stopOpacity={0.05} />
+                    <stop offset="5%" stopColor="#f97316" stopOpacity={0.48} />
+                    <stop offset="95%" stopColor="#f97316" stopOpacity={0.05} />
                   </linearGradient>
                 </defs>
                 <CartesianGrid stroke="rgba(235, 229, 218, 0.08)" strokeDasharray="3 3" />
@@ -616,8 +767,9 @@ export default function FootwearDeepDive({ data }) {
                 <YAxis
                   stroke="#8f9e95"
                   tick={{ fill: '#c9c1b2', fontSize: 11 }}
-                  tickFormatter={(v) => `${v}%`}
+                  tickFormatter={(v) => `${Math.round(v)}%`}
                   domain={[0, 100]}
+                  ticks={[0, 25, 50, 75, 100]}
                   width={48}
                 />
                 <Tooltip
@@ -634,12 +786,12 @@ export default function FootwearDeepDive({ data }) {
                           {
                             name: 'Cumulative Share',
                             value: formatPct(row.cumulativeSharePct, { isDecimal: false, decimals: 2 }),
-                            color: '#f0422a',
+                            color: '#f97316',
                           },
                           {
                             name: 'Seller Revenue',
                             value: formatExact(row.revenue),
-                            color: '#e0a458',
+                            color: '#f59e0b',
                           },
                         ];
                       }}
@@ -649,35 +801,62 @@ export default function FootwearDeepDive({ data }) {
                 <Area
                   type="monotone"
                   dataKey="cumulativeSharePct"
-                  stroke="#f0422a"
+                  stroke="#f97316"
                   strokeWidth={2.5}
                   fill="url(#shoeSellerGrad)"
-                  dot={{ r: 3.5, fill: '#f0422a', strokeWidth: 0 }}
+                  dot={{ r: 3.5, fill: '#f97316', strokeWidth: 0 }}
                 />
               </AreaChart>
             </ResponsiveContainer>
           </div>
 
-          <div className="table-wrap" style={{ maxHeight: 260, overflowY: 'auto' }}>
+          <div className="table-wrap" style={{ maxHeight: 270, overflowY: 'auto' }}>
             <table className="data-table">
               <thead>
                 <tr>
-                  <th>Rank</th>
-                  <th>Seller ID</th>
-                  <th className="num">Revenue</th>
-                  <th className="num">Cum. Share</th>
+                  <th>
+                    <button
+                      type="button"
+                      className="sort-th-btn"
+                      onClick={() => toggleSellerSort('rank')}
+                    >
+                      <span>Rank</span>
+                      <ArrowUpDown size={12} />
+                    </button>
+                  </th>
+                  <th>Seller ID (Click to Copy)</th>
+                  <th className="num">
+                    <button
+                      type="button"
+                      className="sort-th-btn"
+                      onClick={() => toggleSellerSort('revenue')}
+                    >
+                      <span>Revenue</span>
+                      <ArrowUpDown size={12} />
+                    </button>
+                  </th>
+                  <th className="num">
+                    <button
+                      type="button"
+                      className="sort-th-btn"
+                      onClick={() => toggleSellerSort('cumulativeSharePct')}
+                    >
+                      <span>Cum. Share</span>
+                      <ArrowUpDown size={12} />
+                    </button>
+                  </th>
                 </tr>
               </thead>
               <tbody>
-                {sellerData.map((s) => (
+                {sortedSellers.map((s) => (
                   <tr key={s.sellerId}>
                     <td className="tabular-nums">#{s.rank}</td>
-                    <td style={{ fontFamily: 'var(--font-mono)', fontSize: '0.77rem' }}>
-                      {s.shortSeller}
+                    <td>
+                      <CopyableId value={s.sellerId} />
                     </td>
                     <td className="num">{formatExact(s.revenue)}</td>
                     <td className="num">
-                      <span className={`badge ${s.rank <= 2 ? 'badge-pachino' : 'badge-neutral'}`}>
+                      <span className={`badge ${s.rank <= 2 ? 'badge-coral' : 'badge-neutral'}`}>
                         {formatPct(s.cumulativeSharePct, { isDecimal: false, decimals: 2 })}
                       </span>
                     </td>

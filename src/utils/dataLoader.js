@@ -4,7 +4,9 @@ export const CSV_FILES = {
   monthlyRevenue: '01_monthly_revenue.csv',
   topCategories: '02_top_categories.csv',
   categoryShare: '03_category_share.csv',
+  paymentSplit: '07_payment_split.csv',
   statusFunnel: '08_status_funnel.csv',
+  lateReviewScore: '10_late_review_score.csv',
   newRepeatCustomers: '11_new_repeat_customers.csv',
   rfmSegments: '12_rfm_segments.csv',
   cohortRetention: '13_cohort_retention.csv',
@@ -22,6 +24,72 @@ export const CSV_FILES = {
   shoesWeekdayHour: 'f06_shoes_weekday_hour.csv',
   shoesInstallments: 'f07_shoes_installments.csv',
   shoesSellerConcentration: 'f08_shoes_seller_concentration.csv',
+};
+
+const BRAZIL_STATES = {
+  AC: 'Acre',
+  AL: 'Alagoas',
+  AP: 'Amapá',
+  AM: 'Amazonas',
+  BA: 'Bahia',
+  CE: 'Ceará',
+  DF: 'Distrito Federal',
+  ES: 'Espírito Santo',
+  GO: 'Goiás',
+  MA: 'Maranhão',
+  MT: 'Mato Grosso',
+  MS: 'Mato Grosso do Sul',
+  MG: 'Minas Gerais',
+  PA: 'Pará',
+  PB: 'Paraíba',
+  PR: 'Paraná',
+  PE: 'Pernambuco',
+  PI: 'Piauí',
+  RJ: 'Rio de Janeiro',
+  RN: 'Rio Grande do Norte',
+  RS: 'Rio Grande do Sul',
+  RO: 'Rondônia',
+  RR: 'Roraima',
+  SC: 'Santa Catarina',
+  SP: 'São Paulo',
+  SE: 'Sergipe',
+  TO: 'Tocantins',
+};
+
+const CATEGORY_LABELS = {
+  health_beauty: 'Health & Beauty',
+  watches_gifts: 'Watches & Gifts',
+  bed_bath_table: 'Bed, Bath & Table',
+  sports_leisure: 'Sports & Leisure',
+  computers_accessories: 'Computers & Accessories',
+  furniture_decor: 'Furniture & Decor',
+  housewares: 'Housewares',
+  cool_stuff: 'Cool Stuff',
+  auto: 'Auto Parts & Gear',
+  toys: 'Toys & Games',
+  garden_tools: 'Garden & Tools',
+  baby: 'Baby & Nursery',
+  home_comfort_2: 'Home Comfort II',
+  flowers: 'Flowers & Plants',
+  furniture_mattress_and_upholstery: 'Mattresses & Upholstery',
+  christmas_supplies: 'Christmas Supplies',
+  diapers_and_hygiene: 'Diapers & Hygiene',
+  cds_dvds_musicals: 'CDs, DVDs & Musicals',
+  signaling_and_security: 'Signaling & Security',
+  electronics: 'Electronics',
+  food_drink: 'Food & Drink',
+  dvds_blu_ray: 'DVDs & Blu-ray',
+  fashion_sport: 'Fashion & Sport',
+  furniture_living_room: 'Living Room Furniture',
+  kitchen_dining_laundry_garden_furniture: 'Kitchen & Dining Furniture',
+  drinks: 'Beverages & Drinks',
+  office_furniture: 'Office Furniture',
+  fashion_shoes: 'Footwear',
+  credit_card: 'Credit Card',
+  boleto: 'Boleto (Bank Slip)',
+  voucher: 'Voucher',
+  debit_card: 'Debit Card',
+  not_defined: 'Not Defined',
 };
 
 /**
@@ -92,13 +160,24 @@ export function formatPct(value, { isDecimal = false, decimals = 2 } = {}) {
 }
 
 /**
- * Format snake_case category names nicely (e.g. health_beauty -> Health Beauty).
+ * Map 2-letter Brazilian UF state code to full name (e.g. SP -> São Paulo (SP)).
+ */
+export function formatStateName(code) {
+  if (!code || typeof code !== 'string') return 'Unknown';
+  const upper = code.trim().toUpperCase();
+  const full = BRAZIL_STATES[upper];
+  return full ? `${full} (${upper})` : upper;
+}
+
+/**
+ * Format snake_case category or payment labels cleanly.
  */
 export function formatCategory(name) {
   if (!name || typeof name !== 'string') return 'Unknown';
+  if (CATEGORY_LABELS[name]) return CATEGORY_LABELS[name];
   return name
     .split('_')
-    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+    .map((word) => (word === 'and' ? '&' : word.charAt(0).toUpperCase() + word.slice(1)))
     .join(' ');
 }
 
@@ -135,4 +214,10 @@ export const WEEKDAY_ORDER = [
 export function shortId(id, len = 8) {
   if (!id || typeof id !== 'string') return '—';
   return id.length > len ? `${id.slice(0, len)}…` : id;
+}
+
+export function shortMiddleId(id, head = 6, tail = 4) {
+  if (!id || typeof id !== 'string') return '—';
+  if (id.length <= head + tail + 3) return id;
+  return `${id.slice(0, head)}…${id.slice(-tail)}`;
 }
