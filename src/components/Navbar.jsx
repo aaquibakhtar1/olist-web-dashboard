@@ -1,4 +1,6 @@
 import { BarChart3, Download, Footprints, Layers, Users } from 'lucide-react';
+import { useCurrency } from '../context/useCurrency';
+import AuthorLinks from './AuthorLinks';
 
 const TABS = [
   { id: 'executive', label: 'Executive Overview', icon: BarChart3 },
@@ -7,6 +9,8 @@ const TABS = [
 ];
 
 export default function Navbar({ activeTab, onTabChange }) {
+  const { currency, setCurrency } = useCurrency();
+
   return (
     <header className="topbar">
       <div className="topbar-inner">
@@ -40,15 +44,41 @@ export default function Navbar({ activeTab, onTabChange }) {
           })}
         </nav>
 
-        <a
-          href="/olist_dashboard.pbix"
-          download="olist_dashboard.pbix"
-          className="btn-pbix"
-          title="Download Power BI Desktop workbook (.pbix)"
-        >
-          <Download size={16} />
-          <span>Download .pbix</span>
-        </a>
+        <div className="topbar-actions">
+          <AuthorLinks compact />
+
+          <div className="currency-pill" role="group" aria-label="Display currency">
+            <button
+              type="button"
+              className={`currency-pill-btn ${currency === 'INR' ? 'active' : ''}`}
+              onClick={() => setCurrency('INR')}
+              aria-pressed={currency === 'INR'}
+            >
+              ₹ INR
+            </button>
+            <button
+              type="button"
+              className={`currency-pill-btn ${currency === 'BRL' ? 'active' : ''}`}
+              onClick={() => setCurrency('BRL')}
+              aria-pressed={currency === 'BRL'}
+            >
+              R$ BRL
+            </button>
+          </div>
+
+          <div className="pbix-group">
+            <a
+              href="/olist_dashboard.pbix"
+              download="olist_dashboard.pbix"
+              className="btn-pbix"
+              title="Downloads contain original BRL data"
+            >
+              <Download size={16} />
+              <span>Download .pbix</span>
+            </a>
+            <span className="pbix-helper">Downloads contain original BRL data</span>
+          </div>
+        </div>
       </div>
     </header>
   );

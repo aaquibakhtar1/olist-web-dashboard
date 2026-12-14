@@ -1,15 +1,22 @@
 import { useEffect, useState } from 'react';
+import { Info } from 'lucide-react';
+import AuthorLinks from './components/AuthorLinks';
+import BusinessContextBanner from './components/BusinessContextBanner';
 import Navbar from './components/Navbar';
+import StrategicRecommendations from './components/StrategicRecommendations';
+import { CurrencyProvider } from './context/CurrencyContext';
+import { useCurrency } from './context/useCurrency';
 import CustomerRetention from './pages/CustomerRetention';
 import ExecutiveOverview from './pages/ExecutiveOverview';
 import FootwearDeepDive from './pages/FootwearDeepDive';
 import { loadAllDashboardData } from './utils/dataLoader';
 
-export default function App() {
+function DashboardShell() {
   const [activeTab, setActiveTab] = useState('executive');
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const { currency, rate } = useCurrency();
 
   useEffect(() => {
     let cancelled = false;
@@ -37,7 +44,25 @@ export default function App() {
     <>
       <Navbar activeTab={activeTab} onTabChange={setActiveTab} />
 
+      <div className="disclosure-bar" role="note" aria-label="Currency methodology disclosure">
+        <div className="disclosure-inner">
+          <span className="disclosure-note">
+            <Info size={14} style={{ color: 'var(--emerald)', flexShrink: 0 }} />
+            <span>
+              {currency === 'INR'
+                ? 'Olist is a Brazilian e-commerce marketplace; INR (₹) values are shown for intuitive reading.'
+                : 'Olist is a Brazilian e-commerce marketplace; currently showing original BRL (R$) dataset values.'}
+            </span>
+          </span>
+          <span className="disclosure-rate">
+            1 R$ = ₹{rate} (as of Dec 2026) · Active: {currency}
+          </span>
+        </div>
+      </div>
+
       <main className="main-container">
+        <BusinessContextBanner />
+
         {loading ? (
           <div className="state-screen" role="status" aria-live="polite">
             <div className="spinner" aria-hidden="true" />
@@ -62,15 +87,33 @@ export default function App() {
             {activeTab === 'executive' ? <ExecutiveOverview data={data} /> : null}
             {activeTab === 'customers' ? <CustomerRetention data={data} /> : null}
             {activeTab === 'footwear' ? <FootwearDeepDive data={data} /> : null}
+            <StrategicRecommendations data={data} />
           </>
         )}
       </main>
 
       <footer className="footer">
-        Olist Brazilian E-Commerce Analytics Portfolio · Powered by aggregated SQL exports &amp;
-        Power BI star schema (freight isolated from item revenue; delivered orders used for
-        service KPIs)
+        <div className="footer-inner">
+          <div className="footer-copy">
+            <div>
+              Converted at 1 R$ = ₹{rate} (as of Dec 2026). Original dataset values are in BRL.
+            </div>
+            <div style={{ marginTop: '0.2rem' }}>
+              Olist Brazilian E-Commerce Analytics Portfolio · Powered by aggregated SQL exports &amp;
+              Power BI star schema
+            </div>
+          </div>
+          <AuthorLinks />
+        </div>
       </footer>
     </>
+  );
+}
+
+export default function App() {
+  return (
+    <CurrencyProvider>
+      <DashboardShell />
+    </CurrencyProvider>
   );
 }

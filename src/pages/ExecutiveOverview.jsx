@@ -24,12 +24,12 @@ import {
 } from 'lucide-react';
 import ChartCard from '../components/ChartCard';
 import CustomTooltip from '../components/CustomTooltip';
+import KeyInsightsStrip from '../components/KeyInsightsStrip';
 import KpiCard from '../components/KpiCard';
+import { useCurrency } from '../context/useCurrency';
 import {
   extractYear,
-  formatBRL,
   formatCategory,
-  formatCompactBRL,
   formatCount,
   formatMonthLabel,
   formatPct,
@@ -42,6 +42,7 @@ const YEARS = ['All', '2016', '2017', '2018'];
 export default function ExecutiveOverview({ data }) {
   const [selectedYear, setSelectedYear] = useState('All');
   const [freightFilter, setFreightFilter] = useState('all'); // 'all' | 'major'
+  const { currency, formatCompact, formatExact, formatAxis } = useCurrency();
 
   const {
     monthlySeries,
@@ -197,17 +198,27 @@ export default function ExecutiveOverview({ data }) {
           </p>
         </div>
 
-        <div className="segmented-control" role="group" aria-label="Filter by Year">
-          {YEARS.map((yr) => (
-            <button
-              key={yr}
-              type="button"
-              className={`segmented-btn ${selectedYear === yr ? 'active' : ''}`}
-              onClick={() => setSelectedYear(yr)}
-            >
-              {yr}
-            </button>
-          ))}
+        <div className="filter-stack">
+          <span className="filter-label">Year Filter (Executive Overview)</span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+            {selectedYear === '2018' ? (
+              <span className="badge badge-amber">Partial Year: Jan–Aug 2018 only (8 mos)</span>
+            ) : selectedYear === '2016' ? (
+              <span className="badge badge-amber">Partial Year: Pre-2017 excluded from trends</span>
+            ) : null}
+            <div className="segmented-control" role="group" aria-label="Year Filter (Executive Overview)">
+              {YEARS.map((yr) => (
+                <button
+                  key={yr}
+                  type="button"
+                  className={`segmented-btn ${selectedYear === yr ? 'active' : ''}`}
+                  onClick={() => setSelectedYear(yr)}
+                >
+                  {yr}
+                </button>
+              ))}
+            </div>
+          </div>
         </div>
       </div>
 
@@ -225,17 +236,50 @@ export default function ExecutiveOverview({ data }) {
         </div>
       ) : null}
 
+      {/* 3 Key Insights Strip */}
+      <KeyInsightsStrip
+        title="Executive Overview · 3 Key Insights"
+        insights={[
+          {
+            title: 'Acquisition-Driven Revenue',
+            description: `${formatPct(100 - customerStats.repeatPct, { isDecimal: false, decimals: 1 })} of buyers (${formatCount(customerStats.totalCust - customerStats.repeatCust)} of ${formatCount(customerStats.totalCust)}) purchase only once, making repeat retention the largest untapped growth lever.`,
+          },
+          {
+            title: 'Extreme SKU Concentration',
+            description: `Top 20% of products generate ${formatPct(paretoRow.revenue_share_pct, { isDecimal: false, decimals: 1 })} (${formatCompact(paretoRow.top_20pct_revenue)}) of total item revenue (${formatCompact(paretoRow.total_revenue)}), while top 20 sellers hold ${formatPct(sellerCurve[sellerCurve.length - 1]?.cumulativeSharePct, { isDecimal: false, decimals: 1 })}.`,
+          },
+          {
+            title: 'Freight Drag on Margins',
+            description: `High-freight categories (e.g. electronics 29.5%, office furniture 25.0%) lose 25–31% of item value to shipping vs ${formatPct(freightStats.overallFreightPct, { isDecimal: false, decimals: 1 })} (${formatCompact(freightStats.totalFreight)}) overall, hurting low-ticket conversion.`,
+          },
+        ]}
+      />
+
+      {selectedYear === '2018' ? (
+        <div className="info-banner" role="status">
+          <Info size={18} style={{ flexShrink: 0, marginTop: 2 }} />
+          <div>
+            <strong>Partial-Year Notice (2018):</strong> 2018 includes{' '}
+            <strong>Jan–Aug 2018 (8 months)</strong> only; September–October 2018 are excluded due
+            to incomplete order capture. Full-history structural KPIs (Pareto, Freight Share) remain
+            scoped to Oct 2016–Aug 2018.
+          </div>
+        </div>
+      ) : null}
+
       {/* 6 KPI Cards */}
       <div className="kpi-grid-6">
         <KpiCard
           label="Total Item Revenue"
-          value={selectedYear === '2016' ? 'R$ 0.00' : formatCompactBRL(totalItemRevenue)}
+          value={selectedYear === '2016' ? formatCompact(0) : formatCompact(totalItemRevenue)}
           subtitle={
             selectedYear === 'All'
-              ? `Exact ${formatBRL(totalItemRevenue)} (All history)`
+              ? `Full history (Oct '16–Aug '18) · Trend Jan '17–Aug '18: ${formatCompact(monthlySeries.reduce((s, r) => s + r.revenue, 0))}`
               : selectedYear === '2016'
-                ? 'Excluded from 2017–2018 trend CSV'
-                : `${selectedYear} delivered item sales`
+                ? 'Excluded from Jan 2017–Aug 2018 trend CSV'
+                : selectedYear === '2018'
+                  ? 'Jan–Aug 2018 (8-mo partial year)'
+                  : '2017 delivered item sales (12 mos)'
           }
           icon={DollarSign}
           accent="emerald"
@@ -245,10 +289,12 @@ export default function ExecutiveOverview({ data }) {
           value={formatCount(deliveredOrders)}
           subtitle={
             selectedYear === 'All'
-              ? `${formatPct(customerStats.deliveredSharePct, { isDecimal: false, decimals: 2 })} of ${formatCount(customerStats.totalAllOrders)} total`
+              ? `Full history (${formatPct(customerStats.deliveredSharePct, { isDecimal: false, decimals: 2 })} of ${formatCount(customerStats.totalAllOrders)})`
               : selectedYear === '2016'
                 ? 'No 2016 trend rows exported'
-                : `Delivered orders in ${selectedYear}`
+                : selectedYear === '2018'
+                  ? 'Delivered orders (Jan–Aug 2018)'
+                  : 'Delivered orders (Jan–Dec 2017)'
           }
           icon={PackageCheck}
           accent="emerald"
@@ -258,7 +304,7 @@ export default function ExecutiveOverview({ data }) {
           value={peakMonth ? peakMonth.fullLabel : '—'}
           subtitle={
             peakMonth
-              ? `${formatCompactBRL(peakMonth.revenue)} · ${formatCount(peakMonth.orders)} orders`
+              ? `${formatCompact(peakMonth.revenue)} · ${formatCount(peakMonth.orders)} orders (${selectedYear === 'All' ? "Jan '17–Aug '18" : selectedYear})`
               : 'No monthly rows for 2016'
           }
           icon={CalendarRange}
@@ -267,21 +313,21 @@ export default function ExecutiveOverview({ data }) {
         <KpiCard
           label="Top 20% Product Pareto"
           value={formatPct(paretoRow.revenue_share_pct, { isDecimal: false, decimals: 2 })}
-          subtitle={`${formatCompactBRL(paretoRow.top_20pct_revenue)} of ${formatCompactBRL(paretoRow.total_revenue)}`}
+          subtitle={`${formatCompact(paretoRow.top_20pct_revenue)} of ${formatCompact(paretoRow.total_revenue)} (Full history)`}
           icon={Award}
           accent="emerald"
         />
         <KpiCard
           label="Overall Freight Share"
           value={formatPct(freightStats.overallFreightPct, { isDecimal: false, decimals: 2 })}
-          subtitle={`${formatCompactBRL(freightStats.totalFreight)} freight on ${formatCompactBRL(freightStats.totalItemPrice)}`}
+          subtitle={`${formatCompact(freightStats.totalFreight)} freight on ${formatCompact(freightStats.totalItemPrice)} (Full history)`}
           icon={Percent}
           accent="pachino"
         />
         <KpiCard
           label="Unique Customers"
           value={formatCount(customerStats.totalCust)}
-          subtitle={`${formatCount(customerStats.repeatCust)} repeat (${formatPct(customerStats.repeatPct, { isDecimal: false, decimals: 2 })})`}
+          subtitle={`Jan '17–Aug '18 · ${formatCount(customerStats.repeatCust)} repeat (${formatPct(customerStats.repeatPct, { isDecimal: false, decimals: 2 })})`}
           icon={Users}
           accent="emerald"
         />
@@ -293,10 +339,10 @@ export default function ExecutiveOverview({ data }) {
         title="Monthly Item Revenue & Cumulative Running Revenue"
         subtitle={
           selectedYear === 'All'
-            ? 'Jan 2017 – Aug 2018 monthly revenue bars with cumulative running total (BRL)'
+            ? `Jan 2017 – Aug 2018 monthly revenue bars with cumulative running total (${currency})`
             : selectedYear === '2016'
               ? 'No monthly rows exported for 2016 (trend window starts Jan 2017)'
-              : `${selectedYear} monthly revenue bars with year-to-date cumulative running total`
+              : `${selectedYear} monthly revenue bars with year-to-date cumulative running total (${currency})`
         }
       >
         {monthlySeries.length === 0 ? (
@@ -324,16 +370,16 @@ export default function ExecutiveOverview({ data }) {
                   yAxisId="left"
                   stroke="#4ea87e"
                   tick={{ fill: '#c9c1b2', fontSize: 11 }}
-                  tickFormatter={(v) => formatCompactBRL(v).replace('R$ ', 'R$')}
-                  width={76}
+                  tickFormatter={(v) => formatAxis(v)}
+                  width={78}
                 />
                 <YAxis
                   yAxisId="right"
                   orientation="right"
                   stroke="#e0a458"
                   tick={{ fill: '#c9c1b2', fontSize: 11 }}
-                  tickFormatter={(v) => formatCompactBRL(v).replace('R$ ', 'R$')}
-                  width={76}
+                  tickFormatter={(v) => formatAxis(v)}
+                  width={78}
                 />
                 <Tooltip
                   content={
@@ -345,12 +391,12 @@ export default function ExecutiveOverview({ data }) {
                         const items = [
                           {
                             name: 'Monthly Revenue',
-                            value: formatBRL(row.revenue),
+                            value: formatExact(row.revenue),
                             color: '#4ea87e',
                           },
                           {
                             name: 'Running Revenue',
-                            value: formatBRL(row.runningRevenue),
+                            value: formatExact(row.runningRevenue),
                             color: '#e0a458',
                           },
                           {
@@ -413,7 +459,7 @@ export default function ExecutiveOverview({ data }) {
                   type="number"
                   stroke="#8f9e95"
                   tick={{ fill: '#c9c1b2', fontSize: 11 }}
-                  tickFormatter={(v) => formatCompactBRL(v)}
+                  tickFormatter={(v) => formatAxis(v)}
                 />
                 <YAxis
                   type="category"
@@ -433,7 +479,7 @@ export default function ExecutiveOverview({ data }) {
                         return [
                           {
                             name: 'Item Revenue',
-                            value: formatBRL(row.revenue),
+                            value: formatExact(row.revenue),
                             color: '#4ea87e',
                           },
                           {
@@ -482,8 +528,9 @@ export default function ExecutiveOverview({ data }) {
                 <YAxis
                   stroke="#8f9e95"
                   tick={{ fill: '#c9c1b2', fontSize: 11 }}
-                  tickFormatter={(v) => `${v}%`}
-                  domain={[0, 'dataMax + 3']}
+                  tickFormatter={(v) => `${Math.round(v)}%`}
+                  domain={[0, 28]}
+                  ticks={[0, 7, 14, 21, 28]}
                   width={48}
                 />
                 <Tooltip
@@ -504,12 +551,12 @@ export default function ExecutiveOverview({ data }) {
                           },
                           {
                             name: 'Cumulative Revenue',
-                            value: formatBRL(row.cumulativeRevenue),
+                            value: formatExact(row.cumulativeRevenue),
                             color: '#e0a458',
                           },
                           {
                             name: 'Seller Revenue',
-                            value: formatBRL(row.revenue),
+                            value: formatExact(row.revenue),
                             color: '#b5a58d',
                           },
                         ];
@@ -551,7 +598,7 @@ export default function ExecutiveOverview({ data }) {
               className={`segmented-btn ${freightFilter === 'major' ? 'active pachino' : ''}`}
               onClick={() => setFreightFilter('major')}
             >
-              Item Sales ≥ R$ 10K
+              Item Sales ≥ {formatCompact(10000)}
             </button>
           </div>
         }
@@ -593,12 +640,12 @@ export default function ExecutiveOverview({ data }) {
                         },
                         {
                           name: 'Freight Total',
-                          value: formatBRL(row.freight),
+                          value: formatExact(row.freight),
                           color: '#e0a458',
                         },
                         {
                           name: 'Item Revenue',
-                          value: formatBRL(row.itemPrice),
+                          value: formatExact(row.itemPrice),
                           color: '#4ea87e',
                         },
                       ];

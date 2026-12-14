@@ -71,41 +71,6 @@ export function toNum(val, fallback = 0) {
 }
 
 /**
- * Format Brazilian Real in compact notation (e.g. R$ 13.22M, R$ 22.97K, R$ 137.04).
- */
-export function formatCompactBRL(value) {
-  const num = toNum(value, null);
-  if (num === null) return '—';
-  const abs = Math.abs(num);
-  const sign = num < 0 ? '-' : '';
-  if (abs >= 1_000_000) {
-    return `${sign}R$ ${(abs / 1_000_000).toFixed(2)}M`;
-  }
-  if (abs >= 10_000) {
-    return `${sign}R$ ${(abs / 1_000).toFixed(2)}K`;
-  }
-  if (abs >= 1_000) {
-    return `${sign}R$ ${abs.toLocaleString('en-US', {
-      minimumFractionDigits: 0,
-      maximumFractionDigits: 0,
-    })}`;
-  }
-  return `${sign}R$ ${abs.toFixed(2)}`;
-}
-
-/**
- * Format exact Brazilian Real currency with 2 decimals (e.g. R$ 1,233,131.72 or R$ 77.40).
- */
-export function formatBRL(value, decimals = 2) {
-  const num = toNum(value, null);
-  if (num === null) return '—';
-  return `R$ ${num.toLocaleString('en-US', {
-    minimumFractionDigits: decimals,
-    maximumFractionDigits: decimals,
-  })}`;
-}
-
-/**
  * Format integer counts with commas (e.g. 96,478).
  */
 export function formatCount(value) {

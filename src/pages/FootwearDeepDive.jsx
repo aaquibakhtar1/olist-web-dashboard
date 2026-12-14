@@ -22,10 +22,10 @@ import {
 } from 'lucide-react';
 import ChartCard from '../components/ChartCard';
 import CustomTooltip from '../components/CustomTooltip';
+import KeyInsightsStrip from '../components/KeyInsightsStrip';
 import KpiCard from '../components/KpiCard';
+import { useCurrency } from '../context/useCurrency';
 import {
-  formatBRL,
-  formatCompactBRL,
   formatCount,
   formatMonthLabel,
   formatPct,
@@ -37,6 +37,7 @@ import {
 const HOURS = Array.from({ length: 24 }, (_, i) => i);
 
 export default function FootwearDeepDive({ data }) {
+  const { formatCompact, formatExact, formatAxis } = useCurrency();
   const [stateMetric, setStateMetric] = useState('shoeOrders'); // 'shoeOrders' | 'penetrationPct'
   const [hoveredHeatCell, setHoveredHeatCell] = useState(null);
 
@@ -51,6 +52,11 @@ export default function FootwearDeepDive({ data }) {
     maxHeatOrders,
     peakHeatSlot,
     sellerData,
+    top2SellerSharePct,
+    shoeInstPct,
+    shoePaidOrders,
+    shoeInstOrders,
+    mktTop20SellerPct,
   } = useMemo(() => {
     const mRaw = data.shoesMonthly || [];
     let revSum = 0;
@@ -99,6 +105,11 @@ export default function FootwearDeepDive({ data }) {
     const shoeInstPct = toNum(shoeInstRow?.installment_share) * 100; // 0..1 decimal
     const allInstPct = toNum(allInstRow?.installment_share) * 100;
     const shoeFreightPct = toNum(pf.freight_pct); // already 0..100
+    const mktTop20SellerPct = toNum(
+      data.topSellersConcentration?.[data.topSellersConcentration.length - 1]
+        ?.cumulative_share_pct,
+      21.28
+    );
 
     const benchmarks = [
       {
@@ -186,6 +197,11 @@ export default function FootwearDeepDive({ data }) {
       maxHeatOrders: maxOrd || 1,
       peakHeatSlot: peakSlot,
       sellerData: sellers,
+      top2SellerSharePct: sellers[1]?.cumulativeSharePct ?? 79.14,
+      shoeInstPct,
+      shoePaidOrders: toNum(shoeInstRow?.paid_orders, 239),
+      shoeInstOrders: toNum(shoeInstRow?.installment_orders, 146),
+      mktTop20SellerPct,
     };
   }, [data]);
 
@@ -231,26 +247,46 @@ export default function FootwearDeepDive({ data }) {
         </div>
       </div>
 
+      {/* 3 Key Insights Strip */}
+      <KeyInsightsStrip
+        title="Footwear Deep Dive · 3 Key Insights"
+        accent="pachino"
+        insights={[
+          {
+            title: 'Severe Two-Seller Dependency',
+            description: `Top 2 sellers control ${formatPct(top2SellerSharePct, { isDecimal: false, decimals: 2 })} of footwear revenue (${formatExact(totalRevenue)} total), compared to ${formatPct(mktTop20SellerPct, { isDecimal: false, decimals: 1 })} for the top 20 sellers marketplace-wide.`,
+          },
+          {
+            title: 'Installments Power Checkout',
+            description: `Credit-card installments drive conversion (${formatPct(shoeInstPct, { isDecimal: false, decimals: 2 })} across ${formatCount(shoeInstOrders)}/${formatCount(shoePaidOrders)} payment records) at a median shoe price of ${formatExact(priceFreight.median_price)}.`,
+          },
+          {
+            title: 'Small-Sample Benchmark Caveat',
+            description: `With ${formatCount(totalOrders)} delivered orders across ${formatCount(sellerData.length)} sellers (${formatCompact(totalRevenue)} total), findings act as directional category-entry benchmarks rather than mass-market guarantees.`,
+          },
+        ]}
+      />
+
       {/* 4 Footwear KPIs */}
       <div className="kpi-grid-4">
         <KpiCard
           label="Total Footwear Revenue"
-          value={formatCompactBRL(totalRevenue)}
-          subtitle={`Exact ${formatBRL(totalRevenue)} across 20 months`}
+          value={formatCompact(totalRevenue)}
+          subtitle={`Exact ${formatExact(totalRevenue)} across 20 months`}
           icon={DollarSign}
           accent="pachino"
         />
         <KpiCard
           label="Shoe Orders"
           value={formatCount(totalOrders)}
-          subtitle={`Avg ${formatBRL(totalOrders > 0 ? totalRevenue / totalOrders : 0)} per order`}
+          subtitle={`Avg ${formatExact(totalOrders > 0 ? totalRevenue / totalOrders : 0)} per order`}
           icon={ShoppingBag}
           accent="pachino"
         />
         <KpiCard
           label="Median Shoe Price"
-          value={formatBRL(priceFreight.median_price)}
-          subtitle={`Range: ${formatBRL(priceFreight.min_price)} – ${formatBRL(priceFreight.max_price)}`}
+          value={formatExact(priceFreight.median_price)}
+          subtitle={`Range: ${formatExact(priceFreight.min_price)} – ${formatExact(priceFreight.max_price)}`}
           icon={Tag}
           accent="amber"
         />
@@ -283,8 +319,8 @@ export default function FootwearDeepDive({ data }) {
                 yAxisId="left"
                 stroke="#f0422a"
                 tick={{ fill: '#c9c1b2', fontSize: 11 }}
-                tickFormatter={(v) => `R$ ${Math.round(v)}`}
-                width={66}
+                tickFormatter={(v) => formatAxis(v)}
+                width={68}
               />
               <YAxis
                 yAxisId="right"
@@ -303,7 +339,7 @@ export default function FootwearDeepDive({ data }) {
                       return [
                         {
                           name: 'Footwear Revenue',
-                          value: formatBRL(row.revenue),
+                          value: formatExact(row.revenue),
                           color: '#f0422a',
                         },
                         {
@@ -602,7 +638,7 @@ export default function FootwearDeepDive({ data }) {
                           },
                           {
                             name: 'Seller Revenue',
-                            value: formatBRL(row.revenue),
+                            value: formatExact(row.revenue),
                             color: '#e0a458',
                           },
                         ];
@@ -639,7 +675,7 @@ export default function FootwearDeepDive({ data }) {
                     <td style={{ fontFamily: 'var(--font-mono)', fontSize: '0.77rem' }}>
                       {s.shortSeller}
                     </td>
-                    <td className="num">{formatBRL(s.revenue)}</td>
+                    <td className="num">{formatExact(s.revenue)}</td>
                     <td className="num">
                       <span className={`badge ${s.rank <= 2 ? 'badge-pachino' : 'badge-neutral'}`}>
                         {formatPct(s.cumulativeSharePct, { isDecimal: false, decimals: 2 })}
