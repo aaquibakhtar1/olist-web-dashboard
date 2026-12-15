@@ -1,0 +1,6 @@
+issue,count,action
+Orders missing delivered date,2965,Flag via null delivery_days; retain orders
+Review rows in multi-review orders,1098,Keep latest review per order
+Geolocation rows with duplicate ZIP prefix,999120,Average coordinates by prefix; keep first city/state
+Products with null source category,610,Fill category with unknown
+Products without English translation,623,Fill English category with unknown
