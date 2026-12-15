@@ -1,0 +1,116 @@
+{
+  "data_source": "olist_processed_csv",
+  "is_synthetic": false,
+  "target": "is_late from delivered orders with known delivery outcome",
+  "feature_timing": "Checkout-time promise window, seller-to-customer state route, calendar features, and historical dispatch features using only carrier handoffs completed before the order purchase.",
+  "split_strategy": "Chronological: earliest 80% for training, latest 20% held out for evaluation.",
+  "n_labeled_orders": 96470,
+  "n_train": 77176,
+  "n_test": 19294,
+  "test_date_start": "2018-05-26",
+  "test_date_end": "2018-08-29",
+  "late_rate_all": 0.08112366538820359,
+  "late_rate_test": 0.05291800559759511,
+  "optuna_trials": 4,
+  "optuna_best_validation_roc_auc": 0.6754295964004263,
+  "validation_roc_auc_random_forest": 0.6754295964004263,
+  "validation_roc_auc_gradient_boosting": 0.6593094505713724,
+  "selected_model": "RandomForestClassifier",
+  "test_metrics": {
+    "roc_auc": 0.5714932512567983,
+    "average_precision": 0.0640945748631087,
+    "f1": 0.09076069213189683,
+    "precision": 0.06807051909892263,
+    "recall": 0.13614103819784526
+  },
+  "operational_status": "historical_holdout_discrimination_above_random",
+  "feature_importance": [
+    {
+      "feature": "numeric__purchase_month",
+      "importance": 0.20784022548971706
+    },
+    {
+      "feature": "numeric__promised_delivery_window_days",
+      "importance": 0.15024054116102015
+    },
+    {
+      "feature": "categorical__customer_state_SP",
+      "importance": 0.1009501664562684
+    },
+    {
+      "feature": "numeric__mean_zip_distance_km",
+      "importance": 0.0893461076151805
+    },
+    {
+      "feature": "numeric__historical_seller_dispatch_lag_hours",
+      "importance": 0.062243129772642035
+    },
+    {
+      "feature": "numeric__cross_state_seller_share",
+      "importance": 0.05629681503393451
+    },
+    {
+      "feature": "numeric__is_holiday_season",
+      "importance": 0.05365898445620161
+    },
+    {
+      "feature": "numeric__freight_total",
+      "importance": 0.052958197786263164
+    },
+    {
+      "feature": "categorical__seller_customer_route_SP_to_RJ",
+      "importance": 0.0423539933772342
+    },
+    {
+      "feature": "numeric__seller_handling_window_hours",
+      "importance": 0.02530168803085953
+    },
+    {
+      "feature": "categorical__customer_state_RJ",
+      "importance": 0.02401088605597587
+    },
+    {
+      "feature": "categorical__customer_state_MG",
+      "importance": 0.01763736296238179
+    },
+    {
+      "feature": "numeric__item_price_total",
+      "importance": 0.010935728833697185
+    },
+    {
+      "feature": "numeric__mean_product_weight_g",
+      "importance": 0.0109258821799299
+    },
+    {
+      "feature": "numeric__total_product_volume_cm3",
+      "importance": 0.009931213116889945
+    },
+    {
+      "feature": "numeric__max_product_weight_g",
+      "importance": 0.009195499526846916
+    },
+    {
+      "feature": "categorical__customer_state_BA",
+      "importance": 0.008586775423559548
+    },
+    {
+      "feature": "numeric__freight_to_price_ratio",
+      "importance": 0.008266140215917681
+    },
+    {
+      "feature": "categorical__seller_customer_route_SP_to_SP",
+      "importance": 0.007116262312195897
+    },
+    {
+      "feature": "categorical__seller_customer_route_SP_to_BA",
+      "importance": 0.004407664693242327
+    }
+  ],
+  "notes": [
+    "Only delivered orders with a known is_late label are used for training.",
+    "The model estimates historical association and is not a causal model.",
+    "Review and delivery outcome columns are excluded from predictors.",
+    "The temporal test metrics estimate performance on a later historical slice, not a live guarantee.",
+    "If temporal holdout ROC-AUC is at or below 0.5, do not use scenario probabilities for operational prioritization."
+  ]
+}
