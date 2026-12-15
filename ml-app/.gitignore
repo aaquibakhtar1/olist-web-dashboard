@@ -1,0 +1,5 @@
+__pycache__/
+*.py[cod]
+artifacts/*.joblib
+artifacts/metrics.json
+.streamlit/secrets.toml
